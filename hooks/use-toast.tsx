@@ -71,7 +71,7 @@ function Toast(props: ToastProps) {
 
   return (
     <div
-      className={`flex rounded-lg shadow-lg ring-1 ring-black/5 w-full md:max-w-[500px] items-center p-4 ${getColorClasses()}`}
+      className={`flex rounded-lg shadow-lg ring-1 ring-black/5 w-full md:min-w-[400px] md:max-w-[500px] items-center p-4 ${getColorClasses()}`}
     >
       <div className="flex flex-1 items-center gap-3">
         <div className="flex-shrink-0">{getIcon()}</div>
