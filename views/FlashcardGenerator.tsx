@@ -1,22 +1,21 @@
 "use client";
 
+import { getSentencesOptions, SentenceActionState } from "@/actions/actions";
 import { toast } from "@/hooks/use-toast";
-import { useEffect, useState } from "react";
+import { useActionState, useEffect, useRef, useState, useTransition } from "react";
 import { SentenceSelector } from "./SentenceSelector";
 import { SummaryPage } from "./SummaryPage";
 import { WordInput } from "./WordInput";
-
-const API_URL = process.env.NEXT_PUBLIC_API_URL + "/generator/get-sentences-options";
 
 type FlowState = "input" | "selecting" | "summary";
 
 export const FlashcardGenerator = () => {
   const [words, setWords] = useState<string[]>([]);
   const [currentWordIndex, setCurrentWordIndex] = useState(0);
-  const [sentencesForCurrentWord, setSentencesForCurrentWord] = useState<string[] | null>(null);
+  const [sentencesForCurrentWord, setSentencesForCurrentWord] = useState<string[] | null>([]);
   const [selectedSentences, setSelectedSentences] = useState<{ [key: string]: string }>({});
-  const [isLoading, setIsLoading] = useState(false);
   const [isEditing, setIsEditing] = useState(false);
+  const [isPending, startTransition] = useTransition();
   const [flowState, setFlowState] = useState<FlowState>("input");
 
   useEffect(() => {
@@ -39,35 +38,32 @@ export const FlashcardGenerator = () => {
     }
   }, [words]);
 
-  const fetchSentencesForWord = async (word: string) => {
-    setIsLoading(true);
-    try {
-      const response = await fetch(API_URL, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({ word: word }),
-      });
+  const formRef = useRef<HTMLFormElement>(null);
 
-      if (!response.ok) {
-        throw new Error(`API error: ${response.status}`);
-      }
+  const [formState, formAction] = useActionState<SentenceActionState, FormData>(
+    getSentencesOptions,
+    {}
+  );
 
-      const data = await response.json();
-
-      setSentencesForCurrentWord(data.sentences || []);
-    } catch (error) {
-      console.error("Error fetching sentences:", error);
+  useEffect(() => {
+    if (formState.error) {
       toast.error({
         title: "Error",
-        description: "Failed to generate sentences. Please check your API URL and try again.",
+        description: formState.error,
       });
-
       setFlowState("input");
-    } finally {
-      setIsLoading(false);
     }
+    if (formState.sentences) {
+      setSentencesForCurrentWord(formState.sentences);
+    }
+  }, [formState]);
+
+  const fetchSentencesForWord = (word: string) => {
+    const formData = new FormData();
+    formData.append("word", word);
+    startTransition(() => {
+      formAction(formData);
+    });
   };
 
   const handleStart = () => {
@@ -150,16 +146,21 @@ export const FlashcardGenerator = () => {
 
   if (flowState === "selecting") {
     return (
-      <SentenceSelector
-        word={words[currentWordIndex]}
-        sentences={sentencesForCurrentWord}
-        totalWords={words.length}
-        selectedCount={Object.keys(selectedSentences).length}
-        onSelect={handleSentenceSelect}
-        onFetchNew={handleFetchNewSentences}
-        onReset={handleReset}
-        isLoading={isLoading}
-      />
+      <>
+        <form action={formAction} ref={formRef} style={{ display: "none" }}>
+          <input type="hidden" name="word" value={words[currentWordIndex]} />
+        </form>
+        <SentenceSelector
+          word={words[currentWordIndex]}
+          sentences={sentencesForCurrentWord}
+          totalWords={words.length}
+          selectedCount={Object.keys(selectedSentences).length}
+          onSelect={handleSentenceSelect}
+          onFetchNew={handleFetchNewSentences}
+          onReset={handleReset}
+          isLoading={isPending}
+        />
+      </>
     );
   }
 
@@ -168,7 +169,7 @@ export const FlashcardGenerator = () => {
       words={words}
       onWordsChange={setWords}
       onSubmit={handleStart}
-      isLoading={isLoading}
+      isLoading={isPending}
     />
   );
 };
